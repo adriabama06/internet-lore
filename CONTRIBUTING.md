@@ -96,20 +96,22 @@ The repository code is released under The Unlicense. That does not grant rights 
 ```
 src/
   index.html, main.js, vite.config.js
-  shared/dates.mjs        date helpers used by the build and the browser
+  shared/                 dates.mjs and timeScale.mjs shared by the build and the browser
   build/                  Node, runs before Vite: data/ -> public/graph.json
     build-data.mjs        entry point
     readEntries.mjs       finds and reads every entry.json
     assets.mjs            copies icon/ and media/ to public/data/, detects media kinds
-    graph.mjs             builds nodes and edges
-    layout/               rows.mjs (y by date), columns.mjs (x), index.mjs
+    graph.mjs             builds nodes and directed edges
+    layout/               timeline.mjs (linear y by date), columns.mjs (x + overlap removal), index.mjs
   app/                    browser
     App.js                creates and connects everything
-    data/GraphData.js     read-only view of graph.json (adjacency, search, years)
+    config.js, theme.js   shared layout constants and canvas theme tokens
+    data/GraphData.js     read-only view of graph.json (directed adjacency, ranked search, tag counts)
     state/                Store, AppStore (selection, query, tags), visibility, HashRouter
     graph/                Cytoscape: GraphView, Viewport (camera), styles, elements, icons, labels
-    ui/                   SearchBox, TagFilter, YearAxis, Tooltip, DetailsPanel, templates
-    lib/                  small helpers (dom, text, color)
+    timeline/             Timeline, CanvasLayer, ticks, drawBands, drawAxis
+    ui/                   SearchBox, TagPicker, FilterBar, ZoomControls, Tooltip, DetailsPanel, glyphs, templates/
+    lib/                  small helpers (dom, text, color, url)
   styles/                 one CSS file per component
 ```
 

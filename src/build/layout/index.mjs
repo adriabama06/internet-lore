@@ -1,11 +1,18 @@
-import { relaxColumns } from "./columns.mjs";
-import { assignRows } from "./rows.mjs";
+import { placeColumns } from "./columns.mjs";
+import { createTimeScale, placeOnTimeline } from "./timeline.mjs";
 
-/** Sets `x` and `y` on every node (and sorts them by date). */
+/**
+ * Sets `x` and `y` on every node and sorts them top to bottom.
+ * `y` comes from a linear time scale; `x` keeps cards apart and near their links.
+ * @returns {import("../../shared/timeScale.mjs").TimeScale} the scale, for the frontend
+ */
 export function layoutGraph(nodes, edges) {
-  assignRows(nodes);
+  const scale = createTimeScale(nodes);
+  placeOnTimeline(nodes, scale);
 
   if (nodes.length > 0) {
-    relaxColumns(nodes, edges);
+    placeColumns(nodes, edges);
   }
+
+  return scale;
 }

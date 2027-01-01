@@ -1,8 +1,20 @@
+import { TimeScale } from "../../shared/timeScale.mjs";
+import { normalize } from "../lib/text.js";
+
+const byDate = (a, b) => a.sortKey.localeCompare(b.sortKey) || a.id.localeCompare(b.id);
+
 /**
- * Read-only view over `graph.json`: nodes, edges, adjacency and queries.
+ * Read-only view over `graph.json`: nodes, directed edges, tags and queries.
  * Knows nothing about the screen or the UI state.
+ *
+ * Edges point from the derived entry (`source`, the one that declares
+ * `connect`) to the entry it references (`target`).
  */
 export class GraphData {
+  #references = new Map();
+  #referencedBy = new Map();
+  #searchText = new Map();
+
   static async load(url = "graph.json") {
     const response = await fetch(url);
 
@@ -15,16 +27,35 @@ export class GraphData {
 
   constructor(raw) {
     this.iconSize = raw.iconSize;
-    this.tags = raw.tags;
+    this.timeline = new TimeScale(raw.timeline);
     this.nodes = raw.nodes;
     this.edges = raw.edges;
     this.byId = new Map(this.nodes.map((node) => [node.id, node]));
     this.adjacency = new Map(this.nodes.map((node) => [node.id, new Set()]));
 
-    for (const { source, target } of this.edges) {
-      this.adjacency.get(source)?.add(target);
-      this.adjacency.get(target)?.add(source);
+    for (const node of this.nodes) {
+      this.#references.set(node.id, []);
+      this.#referencedBy.set(node.id, []);
+      this.#searchText.set(node.id, {
+        title: normalize(node.title),
+        tags: node.tags,
+        description: normalize(node.description),
+        all: normalize(`${node.title} ${node.description} ${node.tags.join(" ")} ${node.creation}`),
+      });
     }
+
+    for (const { source, target } of this.edges) {
+      this.adjacency.get(source).add(target);
+      this.adjacency.get(target).add(source);
+      this.#references.get(source).push(this.byId.get(target));
+      this.#referencedBy.get(target).push(this.byId.get(source));
+    }
+
+    /** Tags used by at least one entry, with how many entries use them. */
+    this.tags = raw.tags.map((name) => ({
+      name,
+      count: this.nodes.filter((node) => node.tags.includes(name)).length,
+    }));
   }
 
   get isEmpty() {
@@ -39,11 +70,14 @@ export class GraphData {
     return this.byId.get(id);
   }
 
-  /** Connected entries, oldest first. */
-  neighbors(id) {
-    return [...(this.adjacency.get(id) ?? [])]
-      .map((otherId) => this.byId.get(otherId))
-      .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  /** Entries this one builds on (its `connect` targets), oldest first. */
+  referencesOf(id) {
+    return [...(this.#references.get(id) ?? [])].sort(byDate);
+  }
+
+  /** Entries that build on this one, oldest first. */
+  referencedBy(id) {
+    return [...(this.#referencedBy.get(id) ?? [])].sort(byDate);
   }
 
   /** First tag shared by two entries, or undefined. */
@@ -52,42 +86,64 @@ export class GraphData {
     return this.byId.get(idA).tags.find((tag) => tagsB.includes(tag));
   }
 
-  /** One entry per year, anchored at its first (highest) node. */
-  years() {
-    const anchors = new Map();
-
-    for (const node of this.nodes) {
-      if (!anchors.has(node.year) || node.y < anchors.get(node.year)) {
-        anchors.set(node.year, node.y);
-      }
-    }
-
-    return [...anchors]
-      .map(([year, y]) => ({ year, y }))
-      .sort((a, b) => a.y - b.y);
-  }
-
-  /** Quick title/tag lookup for the search box suggestions. */
-  suggest(text, limit = 8) {
-    const needle = text.trim().toLowerCase();
+  /**
+   * Ranked suggestions for the search box. Title matches come first, then
+   * tags, then descriptions.
+   * @returns {{ node: object, field: "title" | "tag" | "description", tag?: string }[]}
+   */
+  search(text, limit = 8) {
+    const needle = normalize(text.trim());
 
     if (needle === "") {
       return [];
     }
 
     return this.nodes
-      .filter((node) => `${node.title} ${node.tags.join(" ")}`.toLowerCase().includes(needle))
+      .map((node) => ({ node, ...rankMatch(this.#searchText.get(node.id), needle) }))
+      .filter((result) => result.score !== undefined)
+      .sort((a, b) => a.score - b.score || byDate(a.node, b.node))
       .slice(0, limit);
   }
 
-  /** Whether a node passes the text query and has every active tag. */
-  matches(node, { query, activeTags }) {
-    const haystack =
-      `${node.title} ${node.description} ${node.tags.join(" ")} ${node.creation}`.toLowerCase();
+  /** Ids of the entries that contain `query` and have every tag in `activeTags`. */
+  filter({ query, activeTags }) {
+    const needle = normalize(query.trim());
+    const tags = [...activeTags];
 
-    return (
-      (query === "" || haystack.includes(query)) &&
-      [...activeTags].every((tag) => node.tags.includes(tag))
+    return new Set(
+      this.nodes
+        .filter(
+          (node) =>
+            (needle === "" || this.#searchText.get(node.id).all.includes(needle)) &&
+            tags.every((tag) => node.tags.includes(tag)),
+        )
+        .map((node) => node.id),
     );
   }
+}
+
+function rankMatch(text, needle) {
+  if (text.title.startsWith(needle)) {
+    return { score: 0, field: "title" };
+  }
+
+  if (text.title.includes(` ${needle}`)) {
+    return { score: 1, field: "title" };
+  }
+
+  if (text.title.includes(needle)) {
+    return { score: 2, field: "title" };
+  }
+
+  const tag = text.tags.find((name) => name.includes(needle));
+
+  if (tag) {
+    return { score: 3, field: "tag", tag };
+  }
+
+  if (text.description.includes(needle)) {
+    return { score: 4, field: "description" };
+  }
+
+  return {};
 }

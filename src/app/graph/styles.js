@@ -1,22 +1,28 @@
-const INK = "#1a1a1a";
-const ACCENT = "#2b7a3d";
+import { THEME } from "../theme.js";
+import { LABEL_FONT_SIZE, LABEL_FONT_WEIGHT } from "./labels.js";
 
+/** Cytoscape stylesheet. Classes are set by `GraphView` (see `visibility.js`). */
 export function buildStyle(iconSize) {
   return [
     {
       selector: "node",
       style: {
         shape: "round-rectangle",
+        "corner-radius": 12,
         width: "data(w)",
         height: "data(h)",
-        "background-color": "#fff",
-        "border-width": 3,
-        "border-color": INK,
+        "background-color": THEME.card,
+        "border-width": 1.5,
+        "border-color": THEME.cardBorder,
         label: "data(label)",
-        color: INK,
-        "font-size": 13,
+        color: THEME.ink,
+        "font-family": THEME.font,
+        "font-size": LABEL_FONT_SIZE,
+        "font-weight": LABEL_FONT_WEIGHT,
+        "min-zoomed-font-size": 6,
         "text-wrap": "wrap",
         "text-max-width": "data(textWidth)",
+        "text-justification": "left",
         "text-valign": "center",
         "text-halign": "center",
         "text-margin-x": 30,
@@ -25,8 +31,14 @@ export function buildStyle(iconSize) {
         "background-clip": "none",
         "background-width": iconSize,
         "background-height": iconSize,
-        "background-position-x": 5,
+        "background-position-x": 6,
         "background-position-y": "50%",
+        "underlay-shape": "round-rectangle",
+        "underlay-color": THEME.accent,
+        "underlay-opacity": 0,
+        "underlay-padding": 0,
+        "transition-property": "border-color, border-width, underlay-opacity, underlay-padding, opacity",
+        "transition-duration": 120,
       },
     },
     {
@@ -34,15 +46,31 @@ export function buildStyle(iconSize) {
       style: {
         "curve-style": "taxi",
         "taxi-direction": "vertical",
-        "taxi-radius": 60,
+        "taxi-radius": 28,
         "line-color": "data(color)",
-        width: 3,
-        opacity: 0.4,
+        "target-arrow-shape": "triangle",
+        "target-arrow-color": "data(color)",
+        "arrow-scale": 1.1,
+        width: 2,
+        opacity: 0.6,
+        "transition-property": "opacity, width",
+        "transition-duration": 120,
       },
     },
-    { selector: "edge.hot", style: { opacity: 0.95, width: 4 } },
-    { selector: "node.hot", style: { "border-color": ACCENT } },
-    { selector: "node.picked", style: { "border-width": 4, "border-color": ACCENT } },
-    { selector: ".dim", style: { opacity: 0.12 } },
+    { selector: "node.hover", style: { "border-color": THEME.faint, "underlay-opacity": 0.06, "underlay-padding": 5 } },
+    { selector: "edge.hover", style: { opacity: 1, width: 2.5, "z-index": 5 } },
+    { selector: "node.hot", style: { "border-color": THEME.accent, "border-width": 2 } },
+    { selector: "edge.hot", style: { opacity: 1, width: 3, "z-index": 10 } },
+    {
+      selector: "node.picked",
+      style: {
+        "border-color": THEME.accent,
+        "border-width": 3,
+        "underlay-opacity": 0.14,
+        "underlay-padding": 7,
+      },
+    },
+    { selector: "node.dim", style: { opacity: 0.18 } },
+    { selector: "edge.dim", style: { opacity: 0.07 } },
   ];
 }

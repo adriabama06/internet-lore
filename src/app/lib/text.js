@@ -13,6 +13,11 @@ export function truncate(text, max) {
   return chars.length > max ? `${chars.slice(0, max).join("").trimEnd()}…` : text;
 }
 
+/** Lowercase, without Latin diacritics: `Pokémon` -> `pokemon`. Used for search. */
+export function normalize(text) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").toLowerCase();
+}
+
 /** Up to two letters used as a preview when an entry has no icon. */
 export function initials(title) {
   const words = title.match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -31,3 +36,6 @@ export function initials(title) {
     .join("")
     .toUpperCase();
 }
+
+export const plural = (count, singular, pluralWord = `${singular}s`) =>
+  `${count} ${count === 1 ? singular : pluralWord}`;

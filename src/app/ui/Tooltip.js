@@ -1,20 +1,23 @@
-import { tooltipHtml } from "./templates.js";
+import { AXIS_WIDTH } from "../config.js";
+import { tooltipHtml } from "./templates/tooltip.js";
 
 const GAP = 12;
 const MARGIN = 8;
-const AXIS_WIDTH = 70;
 
-/** Small summary window shown next to a hovered node. */
+/** Small preview shown next to a hovered card. */
 export class Tooltip {
   /**
-   * @param {HTMLElement} element  the tooltip element, positioned inside `stage`
-   * @param {HTMLElement} stage    container used to keep the tooltip on screen
-   * @param {import("../graph/Viewport.js").Viewport} viewport
+   * @param {object} options
+   * @param {HTMLElement} options.element  the tooltip element, positioned inside `stage`
+   * @param {HTMLElement} options.stage    container used to keep the tooltip on screen
+   * @param {import("../graph/Viewport.js").Viewport} options.viewport
+   * @param {import("../data/GraphData.js").GraphData} options.data
    */
-  constructor({ element, stage, viewport }) {
+  constructor({ element, stage, viewport, data }) {
     this.element = element;
     this.stage = stage;
     this.viewport = viewport;
+    this.data = data;
   }
 
   show(node) {
@@ -25,7 +28,7 @@ export class Tooltip {
     }
 
     const { element } = this;
-    element.innerHTML = tooltipHtml(node);
+    element.innerHTML = tooltipHtml(node, this.data.adjacency.get(node.id).size);
     element.hidden = false;
 
     const stage = this.stage.getBoundingClientRect();

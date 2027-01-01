@@ -1,79 +1,117 @@
-import { escapeHtml } from "../lib/dom.js";
-import { truncate } from "../lib/text.js";
+import { searchResultHtml } from "./templates/search.js";
 
 /** Text input that filters the map and suggests entries to jump to. */
 export class SearchBox {
-  #suggestions = [];
+  #results = [];
   #active = -1;
 
   /**
-   * @param {HTMLInputElement} input
-   * @param {HTMLElement} results  list element for the suggestions
-   * @param {import("../data/GraphData.js").GraphData} data
-   * @param {(text: string) => void} onQuery
-   * @param {(id: string) => void} onPick
+   * @param {object} options
+   * @param {HTMLInputElement} options.input
+   * @param {HTMLElement} options.list  list element for the suggestions
+   * @param {import("../data/GraphData.js").GraphData} options.data
+   * @param {(text: string) => void} options.onQuery  the text changed (filters the map)
+   * @param {(id: string) => void} options.onPick     a suggestion was chosen
    */
-  constructor({ input, results, data, onQuery, onPick }) {
+  constructor({ input, list, data, onQuery, onPick }) {
     this.input = input;
-    this.results = results;
+    this.list = list;
     this.data = data;
+    this.onQuery = onQuery;
     this.onPick = onPick;
 
     input.addEventListener("input", () => {
       onQuery(input.value);
-      this.#renderSuggestions();
+      this.#renderResults();
     });
+    input.addEventListener("focus", () => this.#renderResults());
+    input.addEventListener("blur", () => this.#close());
     input.addEventListener("keydown", (event) => this.#onKey(event));
-    input.addEventListener("blur", () => (results.hidden = true));
   }
 
   get isFocused() {
     return document.activeElement === this.input;
   }
 
-  #renderSuggestions() {
-    this.#suggestions = this.data.suggest(this.input.value);
-    this.#active = this.#suggestions.length > 0 ? 0 : -1;
-    this.results.hidden = this.#suggestions.length === 0;
+  focus() {
+    this.input.focus();
+    this.input.select();
+  }
 
-    this.results.replaceChildren(
-      ...this.#suggestions.map((node) => {
+  clear() {
+    this.input.value = "";
+    this.#close();
+  }
+
+  #renderResults() {
+    this.#results = this.data.search(this.input.value);
+    this.#active = this.#results.length > 0 ? 0 : -1;
+    this.list.hidden = this.#results.length === 0;
+    this.input.setAttribute("aria-expanded", String(!this.list.hidden));
+
+    this.list.replaceChildren(
+      ...this.#results.map((result, index) => {
         const item = document.createElement("li");
-        item.innerHTML = `<span>${escapeHtml(truncate(node.title, 44))}</span><span>${node.year}</span>`;
+        item.className = "result";
+        item.role = "option";
+        item.id = `result-${index}`;
+        item.innerHTML = searchResultHtml(result, this.input.value);
         item.addEventListener("mousedown", (event) => {
           event.preventDefault();
-          this.#pick(node.id);
+          this.#pick(result.node.id);
         });
+        item.addEventListener("mousemove", () => this.#markActive(index));
         return item;
       }),
     );
 
-    this.#markActive();
+    this.#markActive(this.#active);
   }
 
-  #markActive() {
-    [...this.results.children].forEach((item, index) =>
-      item.classList.toggle("active", index === this.#active),
-    );
+  #markActive(index) {
+    this.#active = index;
+
+    [...this.list.children].forEach((item, i) => {
+      item.classList.toggle("active", i === index);
+      item.setAttribute("aria-selected", String(i === index));
+    });
+
+    this.list.children[index]?.scrollIntoView({ block: "nearest" });
+    this.input.setAttribute("aria-activedescendant", index >= 0 ? `result-${index}` : "");
+  }
+
+  #close() {
+    this.list.hidden = true;
+    this.input.setAttribute("aria-expanded", "false");
   }
 
   #pick(id) {
-    this.results.hidden = true;
+    this.#close();
+    this.input.blur();
     this.onPick(id);
   }
 
   #onKey(event) {
-    const count = this.#suggestions.length;
+    const count = this.#results.length;
 
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && count > 0) {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
-      this.#active = (this.#active + step + count) % Math.max(1, count);
-      this.#markActive();
-    } else if (event.key === "Enter" && this.#suggestions[this.#active]) {
-      this.#pick(this.#suggestions[this.#active].id);
+      this.#markActive((this.#active + step + count) % count);
+    } else if (event.key === "Enter" && this.#results[this.#active]) {
+      event.preventDefault();
+      this.#pick(this.#results[this.#active].node.id);
     } else if (event.key === "Escape") {
-      this.results.hidden = true;
+      event.preventDefault();
+
+      if (!this.list.hidden) {
+        this.#close();
+      } else if (this.input.value !== "") {
+        this.clear();
+        this.onQuery("");
+      } else {
+        this.input.blur();
+      }
     }
   }
 }

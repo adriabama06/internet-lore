@@ -1,4 +1,10 @@
-const FONT = "13px system-ui, sans-serif";
+import { THEME } from "../theme.js";
+
+/** Must match the node label style in `styles.js`. */
+export const LABEL_FONT_SIZE = 13;
+export const LABEL_FONT_WEIGHT = 500;
+
+const FONT = `${LABEL_FONT_WEIGHT} ${LABEL_FONT_SIZE}px ${THEME.font}`;
 let context;
 
 function measure(text) {

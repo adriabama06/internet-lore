@@ -1,7 +1,9 @@
-import { hueOf } from "../lib/color.js";
+import { hueOf, initialsColors } from "../lib/color.js";
 import { initials } from "../lib/text.js";
+import { THEME } from "../theme.js";
 
 const SCALE = 2;
+const RADIUS = 9;
 
 function drawIcon(size, draw) {
   const canvas = document.createElement("canvas");
@@ -9,7 +11,7 @@ function drawIcon(size, draw) {
   const context = canvas.getContext("2d");
   context.scale(SCALE, SCALE);
   context.beginPath();
-  context.roundRect(0, 0, size, size, 9);
+  context.roundRect(0, 0, size, size, RADIUS);
   context.clip();
   draw(context, size);
   return canvas.toDataURL("image/png");
@@ -17,13 +19,13 @@ function drawIcon(size, draw) {
 
 /** Colored square with the initials, used when an entry has no icon (yet). */
 export function initialsIcon(node, size) {
-  const hue = hueOf(node.tags[0] ?? node.id);
+  const { background, foreground } = initialsColors(hueOf(node.tags[0] ?? node.id));
 
   return drawIcon(size, (context) => {
-    context.fillStyle = `hsl(${hue} 45% 88%)`;
+    context.fillStyle = background;
     context.fillRect(0, 0, size, size);
-    context.fillStyle = `hsl(${hue} 50% 28%)`;
-    context.font = `600 ${size * 0.4}px system-ui, sans-serif`;
+    context.fillStyle = foreground;
+    context.font = `600 ${size * 0.38}px ${THEME.font}`;
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(initials(node.title), size / 2, size / 2 + 1);

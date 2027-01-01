@@ -4,11 +4,12 @@ export const edgeId = ({ source, target }) => `${source}->${target}`;
 
 /**
  * Decides how each element looks for the current state (pure function).
+ * - `matches`: entries that pass the search/tag filters (all when not filtering)
  * - `dimmedNodes` / `dimmedEdges`: faded out (filtered out, or unrelated to the selection)
- * - `hotNodes` / `hotEdges`: part of the selection's neighborhood
+ * - `hotNodes` / `hotEdges`: the selection and its direct connections
  */
 export function computeVisibility(data, state) {
-  const filtering = isFiltering(state);
+  const matches = isFiltering(state) ? data.filter(state) : new Set(data.byId.keys());
   const { selectedId } = state;
   const focus = selectedId && data.has(selectedId) ? selectedId : null;
   const near = focus ? new Set([focus, ...data.adjacency.get(focus)]) : null;
@@ -19,10 +20,7 @@ export function computeVisibility(data, state) {
   const dimmedEdges = new Set();
 
   for (const node of data.nodes) {
-    const filteredOut = filtering && !data.matches(node, state);
-    const unrelated = near && !near.has(node.id);
-
-    if (filteredOut || unrelated) {
+    if (!matches.has(node.id) || (near && !near.has(node.id))) {
       dimmedNodes.add(node.id);
     }
   }
@@ -39,9 +37,13 @@ export function computeVisibility(data, state) {
     }
   }
 
+  if (focus) {
+    hotNodes.add(focus);
+  }
+
   for (const id of hotNodes) {
     dimmedNodes.delete(id);
   }
 
-  return { focus, dimmedNodes, hotNodes, dimmedEdges, hotEdges };
+  return { focus, matches, dimmedNodes, hotNodes, dimmedEdges, hotEdges };
 }

@@ -1,16 +1,40 @@
 ﻿:root {
-  --bg: #fafaf8;
-  --ink: #1a1a1a;
-  --muted: #666;
-  --line: #d8d8d2;
-  --accent: #2b7a3d;
-  --toolbar-h: 56px;
-  --axis-w: 64px;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-subtle: #f8f8fa;
+  --surface-hover: #f4f4f6;
+  --ink: #18181b;
+  --ink-soft: #3f3f46;
+  --muted: #71717a;
+  --faint: #a1a1aa;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  --accent: #4f46e5;
+  --accent-soft: #eef2ff;
+  --accent-ink: #3730a3;
+  --success: #16a34a;
+  --danger: #dc2626;
+
+  --toolbar-h: 58px;
+  --axis-w: 72px;
+  --panel-w: 420px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 2px rgb(24 24 27 / 0.05);
+  --shadow-md: 0 8px 24px -4px rgb(24 24 27 / 0.08), 0 2px 6px -1px rgb(24 24 27 / 0.04);
+  --shadow-lg: 0 16px 40px -8px rgb(24 24 27 / 0.14), 0 4px 12px -2px rgb(24 24 27 / 0.06);
+
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans JP", sans-serif;
   color: var(--ink);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -27,24 +51,201 @@ body {
   overflow: hidden;
 }
 
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 #stage {
   flex: 1;
   position: relative;
   min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
 }
 
 #cy {
   position: absolute;
   inset: 0;
+  z-index: 2;
 }
 
 #empty {
   position: absolute;
-  top: 40%;
+  top: 42%;
   left: 0;
   right: 0;
+  z-index: 8;
   text-align: center;
   color: var(--muted);
+  font-size: 15px;
   pointer-events: none;
 }
 
+/* Shared primitives */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+}
+
+.btn.active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent-ink);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.icon-btn.done {
+  color: var(--success);
+}
+
+.icon-btn.failed {
+  color: var(--danger);
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.link-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.link-btn:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tag, var(--line-strong)) 28%, transparent);
+  background: color-mix(in srgb, var(--tag, var(--muted)) 9%, #ffffff);
+  color: var(--tag, var(--ink-soft));
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+button.chip {
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+button.chip:hover {
+  background: color-mix(in srgb, var(--tag, var(--muted)) 17%, #ffffff);
+  border-color: color-mix(in srgb, var(--tag, var(--line-strong)) 48%, transparent);
+}
+
+.chip-removable svg {
+  opacity: 0.7;
+}
+
+.chip-removable:hover svg {
+  opacity: 1;
+}
+
+.thumb {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid rgb(24 24 27 / 0.08);
+  background: var(--surface-subtle);
+}
+
+.thumb-sm {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.thumb-md {
+  width: 40px;
+  height: 40px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.thumb-lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 11px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+mark {
+  background: #fef08a;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+[hidden] {
+  display: none !important;
+}

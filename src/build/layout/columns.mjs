@@ -1,78 +1,137 @@
-const ITERATIONS = 400;
-const ATTRACTION = 0.12;
-const CENTERING = 0.004;
-const REPULSION = 0.25;
-const PADDING = 50;
-const REPULSION_RANGE = 260;
+/** Minimum horizontal space between two cards that share vertical space. */
+const H_GAP = 36;
+/** Cards whose edges are closer than this vertically may not overlap horizontally. */
+const V_GAP = 14;
+/** Extra vertical distance where cards still push each other softly. */
+const SOFT_REACH = 120;
 
-function neighborMap(nodes, edges) {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const neighbors = new Map(nodes.map((node) => [node.id, []]));
+const ITERATIONS = 300;
+const ATTRACTION = 0.1;
+const CENTERING = 0.01;
+const REPULSION = 0.3;
 
-  for (const { source, target } of edges) {
-    neighbors.get(source).push(byId.get(target));
-    neighbors.get(target).push(byId.get(source));
-  }
+/** Vertical space between the edges of two cards (negative = they share rows). */
+const verticalGap = (a, b) => Math.abs(a.y - b.y) - (a.h + b.h) / 2;
 
-  return neighbors;
-}
+/** Center-to-center horizontal distance two cards need to not overlap. */
+const minDistanceX = (a, b) => (a.w + b.w) / 2 + H_GAP;
 
 /**
- * Chooses the horizontal position (`x`) of each node: connected nodes attract
- * each other and nearby rows push overlapping cards apart. Rows are already
- * fixed, so only `x` changes. Deterministic.
+ * Chooses the horizontal position (`x`) of every node. `y` is already fixed by
+ * the time scale and `nodes` is sorted by `y`. Deterministic.
+ *
+ * 1. Relaxation: connected cards attract, a weak force pulls to x = 0 and
+ *    cards close in time push each other apart.
+ * 2. Overlap removal: in date order, each card moves to the nearest free spot
+ *    so no two cards ever overlap.
  */
-export function relaxColumns(nodes, edges) {
-  const neighbors = neighborMap(nodes, edges);
+export function placeColumns(nodes, edges) {
+  const neighbors = neighborIndexes(nodes, edges);
 
   nodes.forEach((node, index) => {
     node.x = ((index * 7919) % 9) * 170 - 680;
   });
 
-  for (let iteration = 0; iteration < ITERATIONS; iteration++) {
-    const cooling = 1 - iteration / ITERATIONS;
-    const shifts = new Map(nodes.map((node) => [node.id, 0]));
-    const add = (node, amount) => shifts.set(node.id, shifts.get(node.id) + amount);
+  relax(nodes, neighbors);
+  removeOverlaps(nodes);
+  centerHorizontally(nodes);
+}
 
-    for (const node of nodes) {
-      const linked = neighbors.get(node.id);
+function neighborIndexes(nodes, edges) {
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const neighbors = nodes.map(() => []);
 
-      if (linked.length > 0) {
-        const mean = linked.reduce((sum, other) => sum + other.x, 0) / linked.length;
-        add(node, (mean - node.x) * ATTRACTION);
+  for (const { source, target } of edges) {
+    neighbors[index.get(source)].push(index.get(target));
+    neighbors[index.get(target)].push(index.get(source));
+  }
+
+  return neighbors;
+}
+
+/** Pairs of cards close enough in time to repel, with a weight in (0, 1]. */
+function closePairs(nodes) {
+  const maxHeight = Math.max(...nodes.map((node) => node.h));
+  const reach = V_GAP + SOFT_REACH;
+  const pairs = [];
+
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      if (nodes[j].y - nodes[i].y > maxHeight + reach) {
+        break;
       }
 
-      add(node, -node.x * CENTERING);
-    }
+      const gap = verticalGap(nodes[i], nodes[j]);
 
-    for (let i = 0; i < nodes.length; i++) {
-      for (let j = i + 1; j < nodes.length; j++) {
-        const a = nodes[i];
-        const b = nodes[j];
-        const dy = Math.abs(a.y - b.y);
-
-        if (dy > REPULSION_RANGE) {
-          continue;
-        }
-
-        const dx = b.x - a.x;
-        const overlap = (a.w + b.w) / 2 + PADDING - Math.abs(dx);
-
-        if (overlap > 0) {
-          const push = overlap * REPULSION * (1 - dy / (REPULSION_RANGE + 60));
-          const direction = dx === 0 ? (i % 2 === 0 ? 1 : -1) : Math.sign(dx);
-          add(a, -direction * push);
-          add(b, direction * push);
-        }
+      if (gap < reach) {
+        pairs.push([i, j, gap <= V_GAP ? 1 : 1 - (gap - V_GAP) / SOFT_REACH]);
       }
-    }
-
-    for (const node of nodes) {
-      node.x += shifts.get(node.id) * cooling;
     }
   }
 
-  centerHorizontally(nodes);
+  return pairs;
+}
+
+function relax(nodes, neighbors) {
+  const pairs = closePairs(nodes);
+
+  for (let iteration = 0; iteration < ITERATIONS; iteration++) {
+    const cooling = 1 - iteration / ITERATIONS;
+    const shifts = new Float64Array(nodes.length);
+
+    nodes.forEach((node, i) => {
+      const linked = neighbors[i];
+
+      if (linked.length > 0) {
+        const mean = linked.reduce((sum, j) => sum + nodes[j].x, 0) / linked.length;
+        shifts[i] += (mean - node.x) * ATTRACTION;
+      }
+
+      shifts[i] -= node.x * CENTERING;
+    });
+
+    for (const [i, j, weight] of pairs) {
+      const dx = nodes[j].x - nodes[i].x;
+      const overlap = minDistanceX(nodes[i], nodes[j]) - Math.abs(dx);
+
+      if (overlap > 0) {
+        const push = overlap * REPULSION * weight;
+        const direction = dx === 0 ? (i % 2 === 0 ? 1 : -1) : Math.sign(dx);
+        shifts[i] -= direction * push;
+        shifts[j] += direction * push;
+      }
+    }
+
+    nodes.forEach((node, i) => {
+      node.x += shifts[i] * cooling;
+    });
+  }
+}
+
+function removeOverlaps(nodes) {
+  const placed = [];
+
+  for (const node of nodes) {
+    const blocked = placed
+      .filter((other) => verticalGap(node, other) < V_GAP)
+      .map((other) => {
+        const distance = minDistanceX(node, other);
+        return [other.x - distance, other.x + distance];
+      });
+
+    node.x = nearestFreeX(node.x, blocked);
+    placed.push(node);
+  }
+}
+
+/** Closest position to `x` that is outside every blocked interval. */
+function nearestFreeX(x, blocked) {
+  const isFree = (candidate) => blocked.every(([from, to]) => candidate <= from || candidate >= to);
+  const candidates = [x, ...blocked.flat()].filter(isFree);
+
+  return candidates.reduce((best, candidate) =>
+    Math.abs(candidate - x) < Math.abs(best - x) ? candidate : best,
+  );
 }
 
 function centerHorizontally(nodes) {

@@ -1,5 +1,5 @@
 import cytoscape from "cytoscape";
-import { ICON_PIXELS, buildElements } from "./elements.js";
+import { buildElements, iconPixels } from "./elements.js";
 import { loadImageIcon } from "./icons.js";
 import { buildStyle } from "./styles.js";
 import { Viewport } from "./Viewport.js";
@@ -13,10 +13,11 @@ export class GraphView {
    * @param {object} options
    * @param {HTMLElement} options.container
    * @param {import("../data/GraphData.js").GraphData} options.data
-   * @param {(id: string | null, event: object) => void} options.onHover
+   * @param {() => object} options.insets  screen space covered by overlays
+   * @param {(id: string | null) => void} options.onHover
    * @param {(id: string | null) => void} options.onTap  `null` = background
    */
-  constructor({ container, data, onHover, onTap }) {
+  constructor({ container, data, insets, onHover, onTap }) {
     this.data = data;
     this.container = container;
     this.cy = cytoscape({
@@ -25,22 +26,21 @@ export class GraphView {
       elements: buildElements(data),
       style: buildStyle(data.iconSize),
       wheelSensitivity: 5,
-      minZoom: 0.05,
+      minZoom: 0.03,
       maxZoom: 2.5,
       boxSelectionEnabled: false,
       autoungrabify: true,
     });
-    this.viewport = new Viewport(this.cy);
+    this.viewport = new Viewport(this.cy, { insets });
 
     this.#bindEvents({ onHover, onTap });
-    this.viewport.fit();
     this.viewport.repaintSoon(150);
     setTimeout(() => this.viewport.repaint(), 800);
   }
 
   /** Replaces the initials placeholders with the entries' real icons. */
   async loadIcons() {
-    const size = ICON_PIXELS(this.data.iconSize);
+    const size = iconPixels(this.data.iconSize);
 
     await Promise.allSettled(
       this.data.nodes
@@ -56,8 +56,6 @@ export class GraphView {
   /** Applies the result of `computeVisibility` as classes. */
   applyVisibility({ focus, dimmedNodes, hotNodes, dimmedEdges, hotEdges }) {
     this.cy.batch(() => {
-      this.cy.elements().removeClass("dim hot picked");
-
       this.cy.nodes().forEach((node) => {
         node.toggleClass("dim", dimmedNodes.has(node.id()));
         node.toggleClass("hot", hotNodes.has(node.id()));
@@ -77,11 +75,15 @@ export class GraphView {
 
   #bindEvents({ onHover, onTap }) {
     this.cy.on("mouseover", "node", (event) => {
+      const node = event.target;
+      node.addClass("hover");
+      node.connectedEdges().addClass("hover");
       this.container.style.cursor = "pointer";
-      onHover(event.target.id());
+      onHover(node.id());
     });
 
     this.cy.on("mouseout", "node", () => {
+      this.cy.elements(".hover").removeClass("hover");
       this.container.style.cursor = "";
       onHover(null);
     });

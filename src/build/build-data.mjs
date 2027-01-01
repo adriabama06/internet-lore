@@ -12,7 +12,7 @@ async function main() {
 
   const nodes = await buildNodes(records);
   const edges = buildEdges(records);
-  layoutGraph(nodes, edges);
+  const timeline = layoutGraph(nodes, edges);
 
   const usedTags = new Set(nodes.flatMap((node) => node.tags));
   const tags = (await readTags()).filter((tag) => usedTags.has(tag));
@@ -20,10 +20,13 @@ async function main() {
   await mkdir(publicDir, { recursive: true });
   await writeFile(
     join(publicDir, "graph.json"),
-    JSON.stringify({ iconSize: ICON_SIZE, tags, nodes, edges }),
+    JSON.stringify({ iconSize: ICON_SIZE, timeline, tags, nodes, edges }),
   );
 
-  console.log(`Built graph: ${nodes.length} nodes, ${edges.length} edges.`);
+  console.log(
+    `Built graph: ${nodes.length} nodes, ${edges.length} edges, ` +
+      `${timeline.startYear}-${timeline.endYear}.`,
+  );
 }
 
 main().catch((error) => {

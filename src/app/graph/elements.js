@@ -1,10 +1,14 @@
 import { tagColor } from "../lib/color.js";
+import { THEME } from "../theme.js";
 import { edgeId } from "../state/visibility.js";
 import { initialsIcon } from "./icons.js";
 import { wrapLabel } from "./labels.js";
 
 const ICON_RENDER_SCALE = 2;
+/** Card width not available to the label (icon + paddings). */
 const LABEL_SIDE_SPACE = 80;
+
+export const iconPixels = (iconSize) => iconSize * ICON_RENDER_SCALE;
 
 /** Converts `GraphData` into Cytoscape elements (nodes keep their precomputed position). */
 export function buildElements(data) {
@@ -16,7 +20,7 @@ export function buildElements(data) {
       h: node.h,
       textWidth: node.w - LABEL_SIDE_SPACE,
       label: wrapLabel(node.title, node.w - LABEL_SIDE_SPACE),
-      iconUrl: initialsIcon(node, data.iconSize * ICON_RENDER_SCALE),
+      iconUrl: initialsIcon(node, iconPixels(data.iconSize)),
     },
     position: { x: node.x, y: node.y },
   }));
@@ -30,12 +34,10 @@ export function buildElements(data) {
         id: edgeId(edge),
         source: edge.source,
         target: edge.target,
-        color: shared ? tagColor(shared) : "#777",
+        color: shared ? tagColor(shared) : THEME.edge,
       },
     };
   });
 
   return [...nodes, ...edges];
 }
-
-export const ICON_PIXELS = (iconSize) => iconSize * ICON_RENDER_SCALE;

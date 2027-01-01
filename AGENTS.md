@@ -73,20 +73,24 @@ src/
     build-data.mjs           entry point: data/ -> public/graph.json
     readEntries.mjs          recursively finds and reads entry.json files
     assets.mjs               copies icon/media, detects media kinds
-    graph.mjs                builds nodes and undirected edges
+    graph.mjs                builds nodes and de-duplicated directed edges
     layout/
-      index.mjs              runs row + column layout
-      rows.mjs               y position from dates
-      columns.mjs            x position from a deterministic force relaxation
+      index.mjs              runs linear timeline + column layout
+      timeline.mjs           linear y position from dates (every year & month)
+      columns.mjs            x position from force relaxation + overlap removal
     paths.mjs                repo/data/public paths
   app/
     App.js                   wires all UI pieces through the store
+    config.js, theme.js      shared layout constants and canvas theme tokens
     data/GraphData.js        read-only view over graph.json
     state/                   Store, AppStore, visibility, HashRouter
-    graph/                   Cytoscape view, elements, styles, icons, viewport
-    ui/                      SearchBox, TagFilter, YearAxis, Tooltip, DetailsPanel
-    lib/                     dom, text, color helpers
-  shared/dates.mjs           partial ISO date helpers
+    graph/                   Cytoscape view, elements, styles, icons, labels, viewport
+    timeline/                Timeline, CanvasLayer, ticks, drawBands, drawAxis
+    ui/                      SearchBox, TagPicker, FilterBar, ZoomControls, Tooltip, DetailsPanel, glyphs, templates/
+    lib/                     dom, text, color, url helpers
+  shared/
+    dates.mjs                partial ISO date helpers
+    timeScale.mjs            linear time scale shared by build and frontend
   styles/                    one CSS file per component
   index.html, main.js, vite.config.js
 
@@ -374,8 +378,8 @@ src/build/build-data.mjs
   readEntries()        find every entry.json, id = relative folder
   cleanPublishedAssets() rm -rf public/data
   buildNodes()         publishAssets() + sortKey/year/width/height
-  buildEdges()         undirected, de-duplicated edges
-  layoutGraph()        rows by date, then columns by force relaxation
+  buildEdges()         de-duplicated directed edges (derived -> original)
+  layoutGraph()        linear timeline y, then columns by force relaxation + overlap removal
   filter tags          only tags used by at least one node
         |
         v
@@ -401,20 +405,19 @@ Recursively walks `data/`, finds every `entry.json`, and returns records
 
 - `NODE_HEIGHT = 64`, `ICON_SIZE = 52`.
 - Node width: `clamp(84 + titleLength * 6.2, 190, 340)`, with title length capped at 90.
-- `buildEdges()` creates an undirected edge per unique sorted pair
-  `[source, target].sort().join("|")`, so reciprocal `connect` declarations collapse
-  into one edge.
+- `buildEdges()` creates one directed edge (`source` = derived entry declaring `connect`,
+  `target` = referenced original) per unique sorted pair `[source, target].sort().join("|")`,
+  so reciprocal `connect` declarations collapse into one edge.
 
 ### Layout
 
-- `rows.mjs`: sorts nodes by `sortKey` (then id), assigns one row per node.
-  The vertical gap is `100 + min(130, 24 * log2(1 + monthsBetweenRows))`.
-  This keeps chronological order while preventing decades from taking the whole map.
-- `columns.mjs`: deterministic force relaxation over 400 iterations.
-  Connected nodes attract, a weak centering force pulls toward x=0, and nodes whose
-  cards overlap within 260px vertically repel each other. Then the whole graph is
-  centered horizontally.
-- `layout/index.mjs` runs rows first, then columns.
+- `timeline.mjs` + `shared/timeScale.mjs`: linear time scale (`PX_PER_MONTH = 20`) from the
+  oldest entry's year to the newest entry's year, including every year and month in between
+  so equal spans of time always have the same height.
+- `columns.mjs`: deterministic force relaxation over 300 iterations followed by an exact
+  overlap-removal pass in date order, then horizontal centering.
+- `layout/index.mjs` runs `placeOnTimeline` first, then `placeColumns`, and returns the
+  `TimeScale` metadata serialized into `graph.json`.
 
 ### `public/graph.json`
 
@@ -423,6 +426,7 @@ The generated file has this shape:
 ```json
 {
   "iconSize": 52,
+  "timeline": { "startYear": 1995, "endYear": 2025, "pxPerMonth": 20 },
   "tags": ["music", "touhou"],
   "nodes": [
     {
@@ -464,13 +468,11 @@ them manually.**
 `src/app/data/GraphData.js` fetches `graph.json` (relative URL, works on GitHub Pages
 because Vite uses `base: "./"`). It provides:
 
-- `byId`, `adjacency`
-- `neighbors(id)` — connected entries, oldest first
+- `byId`, `adjacency`, `timeline` (`TimeScale`), `tags` (`{ name, count }[]`)
+- `referencesOf(id)` / `referencedBy(id)` — directed connections, oldest first
 - `sharedTag(idA, idB)` — first shared tag, used for edge color
-- `years()` — one anchor per year, at the highest node of that year
-- `suggest(text)` — search suggestions
-- `matches(node, { query, activeTags })` — filtering; the query is matched against
-  title, description, tags and creation, and every active tag must be present
+- `search(text)` — ranked suggestions across titles, tags and descriptions
+- `filter({ query, activeTags })` — returns the `Set` of matching node ids
 
 `GraphData` is immutable from the UI's point of view. Do not mutate it.
 
@@ -486,6 +488,7 @@ because Vite uses `base: "./"`). It provides:
 
 `src/app/state/visibility.js` is a pure function that turns data + state into:
 
+- `matches` — node ids passing the active search/tag filters
 - `dimmedNodes` / `dimmedEdges` — filtered out or unrelated to the selection
 - `hotNodes` / `hotEdges` — the selected node and its neighborhood
 
@@ -497,14 +500,17 @@ shareable.
 - `GraphView` creates a Cytoscape instance with a `preset` layout (positions come
   from `graph.json`). It only renders and reports pointer events.
 - `elements.js` turns nodes/edges into Cytoscape elements. Edges get the color of
-  their first shared tag.
+  their first shared tag and an arrow pointing from derived to original.
 - `icons.js` loads an entry icon and center-crops it to a square; if there is no icon,
   it draws initials on a tag-colored square.
-- `styles.js` defines the node card, icon and edge appearance.
-- `Viewport.js` wraps zoom/pan/fit and map-to-screen conversions.
-- `DetailsPanel` renders the selected entry: date, tags, description, links,
-  connected entries and media.
-- `SearchBox`, `TagFilter`, `YearAxis`, `Tooltip` are the other UI pieces.
+- `styles.js` defines the node card, icon and directed edge appearance.
+- `Viewport.js` wraps zoom/pan/fit (accounting for overlay insets) and map-to-screen conversions.
+- `Timeline` draws the alternating year bands, month lines, and sticky left year/month ruler
+  on two `<canvas>` layers synchronized with `Viewport`.
+- `DetailsPanel` renders the selected entry: icon, date, clickable tags, copy-link button,
+  description, separated "References" and "Referenced by" connections with thumbnails, media,
+  and formatted sources.
+- `SearchBox`, `TagPicker`, `FilterBar`, `ZoomControls`, `Tooltip` are the other UI pieces.
 
 ### Data flow
 
@@ -515,7 +521,7 @@ GraphData (read-only) + AppStore (UI state)
 computeVisibility()
         |
         v
-GraphView / DetailsPanel / TagFilter / YearAxis / Tooltip
+GraphView / Timeline / DetailsPanel / TagPicker / FilterBar / Tooltip
 ```
 
 Components do not talk to each other directly. `App.js` wires them through the store.

@@ -38,7 +38,11 @@ export async function buildNodes(records) {
   return nodes;
 }
 
-/** Undirected, de-duplicated edges from the `connect` arrays. */
+/**
+ * De-duplicated edges from the `connect` arrays. `source` is the entry that
+ * declares the connection (the derived work) and `target` the entry it
+ * references (the original). Reciprocal declarations collapse into one edge.
+ */
 export function buildEdges(records) {
   const seen = new Set();
   const edges = [];
